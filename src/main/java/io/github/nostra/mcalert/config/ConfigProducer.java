@@ -1,13 +1,11 @@
 package io.github.nostra.mcalert.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import io.github.nostra.mcalert.exception.McConfigurationException;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,10 +34,8 @@ public class ConfigProducer {
                 resource = this.getClass().getResourceAsStream("/mcalert.yaml");
             }
 
-            ObjectMapper om = new ObjectMapper(new YAMLFactory())
-                .registerModule(new Jdk8Module());
-
-            return om.readValue(resource, AEConfig.class);
+            YAMLMapper mapper = YAMLMapper.builder().build();
+            return mapper.readValue(resource, AEConfig.class);
         } catch (IOException e) {
             throw new McConfigurationException("Unexpected problem reading resource", e);
         }

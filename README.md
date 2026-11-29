@@ -44,7 +44,7 @@ jpackage --verbose --name mcalert --input quarkus-app \
     --description "Read Prometheus endpoints and show status as toolbar icon" \
     --icon ../mcalert.icns \
     --java-options "-Dapple.awt.application.appearance=system" \
-    --main-jar quarkus-run.jar 
+    --main-jar quarkus-run.jar
 ```
 
 A less secure alternative is to download a build from the `mac` branch on github:
