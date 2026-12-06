@@ -1,38 +1,95 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-    <!-- Background circle -->
-    <circle cx="256" cy="256" r="240" fill="#f0f9ff"/>
-    
-    <!-- Cloud base (Kubernetes representation) -->
-    <path d="M 150,220 
-             C 150,180 200,160 250,160
-             C 300,160 350,180 350,220
-             C 350,260 300,280 250,280
-             C 200,280 150,260 150,220" 
-          fill="#60a5fa" stroke="#2563eb" stroke-width="12"/>
-    
-    <!-- Cute face -->
-    <circle cx="210" cy="210" r="15" fill="#1e40af"/> <!-- Left eye -->
-    <circle cx="290" cy="210" r="15" fill="#1e40af"/> <!-- Right eye -->
-    <path d="M 220,240 C 240,260 260,260 280,240" 
-          fill="none" stroke="#1e40af" stroke-width="8" stroke-linecap="round"/> <!-- Smile -->
-    
-    <!-- Heartbeat/pulse line -->
-    <path d="M 100,350 
-             L 150,350 
-             L 180,300 
-             L 220,400 
-             L 260,320 
-             L 300,350 
-             L 400,350" 
-          fill="none" stroke="#dc2626" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-    
-    <!-- Magnifying glass -->
-    <circle cx="340" cy="180" r="25" fill="none" stroke="#475569" stroke-width="8"/>
-    <line x1="360" y1="200" x2="380" y2="220" stroke="#475569" stroke-width="8" stroke-linecap="round"/>
-    
-    <!-- Decorative elements -->
-    <circle cx="160" cy="180" r="8" fill="#93c5fd"/>
-    <circle cx="320" cy="240" r="8" fill="#93c5fd"/>
-    <circle cx="200" cy="260" r="8" fill="#93c5fd"/>
+    <defs>
+        <!-- Metallic bezel -->
+        <linearGradient id="bezel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#4b5563"/>
+            <stop offset="0.5" stop-color="#1f2937"/>
+            <stop offset="1" stop-color="#0b0f17"/>
+        </linearGradient>
+        <linearGradient id="bezelEdge" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#9ca3af"/>
+            <stop offset="1" stop-color="#111827"/>
+        </linearGradient>
+
+        <!-- Monitor screen -->
+        <radialGradient id="screen" cx="0.5" cy="0.45" r="0.75">
+            <stop offset="0" stop-color="#0b2a24"/>
+            <stop offset="0.6" stop-color="#05140f"/>
+            <stop offset="1" stop-color="#010605"/>
+        </radialGradient>
+
+        <!-- Grid -->
+        <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse" x="48" y="48">
+            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#10b981" stroke-opacity="0.16" stroke-width="1.5"/>
+        </pattern>
+
+        <!-- Trace fades in from the left (older signal) -->
+        <linearGradient id="trace" gradientUnits="userSpaceOnUse" x1="64" y1="0" x2="424" y2="0">
+            <stop offset="0" stop-color="#34d399" stop-opacity="0.1"/>
+            <stop offset="0.35" stop-color="#4ade80" stop-opacity="0.8"/>
+            <stop offset="1" stop-color="#a7f3d0" stop-opacity="1"/>
+        </linearGradient>
+
+        <!-- Neon glow -->
+        <filter id="glow" x="-20%" y="-40%" width="140%" height="180%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="wide"/>
+            <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="near"/>
+            <feMerge>
+                <feMergeNode in="wide"/>
+                <feMergeNode in="near"/>
+                <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+        </filter>
+        <filter id="redGlow" x="-200%" y="-200%" width="500%" height="500%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="wide"/>
+            <feMerge>
+                <feMergeNode in="wide"/>
+                <feMergeNode in="wide"/>
+                <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+        </filter>
+
+        <!-- Glossy reflection -->
+        <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+            <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+        </linearGradient>
+
+
+        <clipPath id="screenClip">
+            <rect x="48" y="48" width="416" height="416" rx="84"/>
+        </clipPath>
+    </defs>
+
+    <!-- Bezel (macOS-style rounded square) -->
+    <rect x="32" y="32" width="448" height="448" rx="100" fill="url(#bezel)"/>
+    <rect x="34" y="34" width="444" height="444" rx="98" fill="none" stroke="url(#bezelEdge)" stroke-width="4" stroke-opacity="0.8"/>
+
+    <!-- Screen -->
+    <rect x="44" y="44" width="424" height="424" rx="88" fill="#000" fill-opacity="0.6"/>
+    <g clip-path="url(#screenClip)">
+        <rect x="48" y="48" width="416" height="416" fill="url(#screen)"/>
+        <rect x="48" y="48" width="416" height="416" fill="url(#grid)"/>
+        <line x1="48" y1="282" x2="464" y2="282" stroke="#10b981" stroke-opacity="0.25" stroke-width="2"/>
+
+        <!-- Heartbeat trace -->
+        <path d="M 64,282 L 150,282 L 168,262 L 186,282 L 212,282
+                 L 240,140 L 272,368 L 296,236 L 314,282
+                 L 360,282 L 378,266 L 396,282 L 424,282"
+              fill="none" stroke="url(#trace)" stroke-width="10"
+              stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+
+        <!-- Alert blip at the head of the trace -->
+        <circle cx="432" cy="282" r="14" fill="#f87171" filter="url(#redGlow)"/>
+        <circle cx="428" cy="278" r="4.5" fill="#fff" fill-opacity="0.85"/>
+    </g>
+
+    <!-- Screen gloss -->
+    <path d="M 132,48 H 380 A 84,84 0 0 1 464,132 V 190
+             C 380,226 132,226 48,206 V 132 A 84,84 0 0 1 132,48 Z"
+          fill="url(#gloss)"/>
+    <rect x="48" y="48" width="416" height="416" rx="84" fill="none" stroke="#34d399" stroke-opacity="0.35" stroke-width="2"/>
+
+
 </svg>

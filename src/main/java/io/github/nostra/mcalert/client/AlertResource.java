@@ -13,7 +13,6 @@ import io.github.nostra.mcalert.exception.McConfigurationException;
 import io.netty.handler.timeout.TimeoutException;
 import io.quarkus.runtime.Shutdown;
 import io.quarkus.scheduler.Scheduled;
-import io.vertx.core.impl.NoStackTraceTimeoutException;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.NotAllowedException;
@@ -37,15 +36,18 @@ import java.util.stream.Collectors;
 public class AlertResource {
     private static final Logger logger = LoggerFactory.getLogger(AlertResource.class);
     private final AlertEndpointConfig alertEndpointConfig;
-
+    private final PropertyChangeSupport pcs;
     private Map<String, SingleEndpointPoller> alertEndpointMap;
     private Map<String, EndpointCallEnum> previousResult = new HashMap<>();
-    private final PropertyChangeSupport pcs = new PropertyChangeSupport(this);
-
-    private boolean running = false;
+    private boolean running;
 
     public AlertResource(AlertEndpointConfig alertEndpointConfig) {
         this.alertEndpointConfig = alertEndpointConfig;
+        pcs = new PropertyChangeSupport(this);
+    }
+
+    public static boolean isDatasourceEmpty(Optional<String> datasource) {
+        return datasource.isEmpty() || datasource.get().trim().isEmpty();
     }
 
     @PostConstruct
@@ -56,29 +58,25 @@ public class AlertResource {
 
         try {
             grafanaDatasourcePoller.startPolling()
-                    .forEach((key, value) -> {
-                        if (alertEndpointMap.put(key, value) != null) {
-                            throw new McConfigurationException("Key '" + key + "' already exists. You need to rename the static endpoint.");
-                        }
-                    });
+                .forEach((key, value) -> {
+                    if (alertEndpointMap.put(key, value) != null) {
+                        throw new McConfigurationException("Key '" + key + "' already exists. You need to rename the static endpoint.");
+                    }
+                });
             logger.info("AlertResource initialized with {} endpoints", alertEndpointMap.size());
             running = true;
-        } catch (Exception e) {
-            logger.error("When trying to read grafana datasource, an error occurred. Masked it is: "+ e.getMessage(), e);
+        } catch (RuntimeException e) {
+            logger.error("When trying to read grafana datasource, an error occurred. Masked it is: " + e.getMessage(), e);
         }
     }
 
     private Map<String, SingleEndpointPoller> createClientMap() {
         return alertEndpointConfig.endpoints()
-                .entrySet()
-                .stream()
-                .filter(entry -> isDatasourceEmpty(entry.getValue().datasource()))
-                .map(entry -> Map.entry(entry.getKey(), new SingleEndpointPoller(entry.getKey(), entry.getValue())))
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-    }
-
-    public static boolean isDatasourceEmpty(Optional<String> datasource) {
-        return datasource.isEmpty() || datasource.get().trim().isEmpty();
+            .entrySet()
+            .stream()
+            .filter(entry -> isDatasourceEmpty(entry.getValue().datasource()))
+            .map(entry -> Map.entry(entry.getKey(), new SingleEndpointPoller(entry.getKey(), entry.getValue())))
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     /// @return Value which indicates that dark mode is configured
@@ -97,28 +95,28 @@ public class AlertResource {
         EndpointCallEnum status = null;
         for (var entry : alertEndpointMap.entrySet()) {
             try {
-                if ( entry == null || entry.getValue() == null ) {
-                    throw new McConfigurationException("Null for entry-value. Entry as such is "+entry);
+                if (entry == null || entry.getValue() == null) {
+                    throw new McConfigurationException("Null for entry-value. Entry as such is " + entry);
                 }
                 var prom = entry.getValue().callPrometheus(entry.getKey());
-                if ( prom.status().equalsIgnoreCase("success") && prom.noAlerts()) {
-                    if ( status == null ) {
+                if (prom.status().equalsIgnoreCase("success") && prom.noAlerts()) {
+                    if (status == null) {
                         status = SUCCESS;
                     }
-                } else if ( status == null || status == SUCCESS ) {
+                } else if (status == null || status == SUCCESS) {
                     // Only set status = failure if it did not have a prior error in order not to mask reason
                     status = FAILURE;
                 }
             } catch (NullPointerException e) {
                 if (!running) {
-                    status =  ALL_DEACTIVATED;
+                    status = ALL_DEACTIVATED;
                 } else {
-                    logger.error("Bah - got a NPE, please fix", e );
+                    logger.error("Bah - got a NPE, please fix", e);
                     status = FAILURE;
                 }
             } catch (Exception e) {
                 logger.info("Trouble calling prometheus. Masked exception ({}) is {}", e.getClass().getSimpleName(), e.getMessage());
-                if (e.getCause() == null ) {
+                if (e.getCause() == null) {
                     status = UNKNOWN_FAILURE;
                 } else if (e.getCause() instanceof ConnectException) {
                     status = OFFLINE;
@@ -128,19 +126,17 @@ public class AlertResource {
                     status = OFFLINE;
                 } else if (e.getCause() instanceof TimeoutException) {
                     status = OFFLINE;
-                } else if (e.getCause() instanceof NoStackTraceTimeoutException) {
-                    status = OFFLINE;
                 } else if (e.getCause() instanceof NotAllowedException || e.getCause() instanceof NotAuthorizedException) {
                     status = NO_ACCESS;
                 } else if (e.getCause() instanceof WebApplicationException cause) {
-                    switch ( cause.getResponse().getStatus() ) {
+                    switch (cause.getResponse().getStatus()) {
                         case 401, 403 -> status = NO_ACCESS;
                         case 404 -> status = FOUR_O_FOUR;
                         case 503 -> status = OFFLINE;
                         default -> {
                             status = UNKNOWN_FAILURE;
                             logger.debug("Might need to create an icon for status {} which gave masked exception: {}",
-                                    cause.getResponse().getStatus(), cause.getLocalizedMessage());
+                                cause.getResponse().getStatus(), cause.getLocalizedMessage());
                         }
                     }
                 } else {
@@ -150,9 +146,9 @@ public class AlertResource {
             }
         }
         EndpointCallEnum collatedStatus = alertEndpointMap.entrySet().stream().noneMatch(p -> p.getValue().isActive())
-                ? ALL_DEACTIVATED
-                : status;
-        fireResult( "statusChange", status );
+            ? ALL_DEACTIVATED
+            : status;
+        fireResult("statusChange", status);
         return collatedStatus;
     }
 
@@ -164,9 +160,9 @@ public class AlertResource {
         this.pcs.removePropertyChangeListener(listener);
     }
 
-    private void fireResult( String key, EndpointCallEnum status) {
+    private void fireResult(String key, EndpointCallEnum status) {
         EndpointCallEnum previous = previousResult.getOrDefault(key, OFFLINE);
-        if ( previous != status ) {
+        if (previous != status) {
             previousResult.put(key, status);
             logger.info("To trigger property change for {}/{}", key, status);
             PropertyChangeEvent event = new PropertyChangeEvent(this, key, previous, status);
@@ -194,10 +190,10 @@ public class AlertResource {
     /**
      * Call Prometheus endpoint and update the icon accordingly
      */
-    @Scheduled( every = "${scheduledRefresh.every:60s}")
+    @Scheduled(every = "${scheduledRefresh.every:60s}")
     void scheduledRefresh() {
         try {
-            if ( running ) {
+            if (running) {
                 fireAndGetCollatedStatus();
             } else {
                 logger.info("Marked no running, therefore not refreshing");
