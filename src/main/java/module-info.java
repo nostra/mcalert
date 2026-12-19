@@ -1,4 +1,3 @@
-// Rename file to .java in order to activate
 module io.github.nostra.mcalert {
     requires com.fasterxml.jackson.annotation;
     requires info.picocli;
@@ -18,6 +17,7 @@ module io.github.nostra.mcalert {
     requires tools.jackson.databind;
     requires io.smallrye.config;
     requires tools.jackson.dataformat.yaml;
+    requires org.semispace;
 
     opens io.github.nostra.mcalert;
 
