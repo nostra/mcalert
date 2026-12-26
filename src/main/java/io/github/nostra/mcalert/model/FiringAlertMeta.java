@@ -4,13 +4,13 @@ import java.time.Instant;
 
 /// Retain meta data for a single alert
 public record FiringAlertMeta(
-        String resourceKey,
-        String name,
-        int numberOfAlerts,
-        Instant lastSeen,
-        AlertType alertType,
-        String description
-        ) {
+    String resourceKey,
+    String name,
+    int numberOfAlerts,
+    Instant lastSeen,
+    AlertType alertType,
+    String description
+) {
     public FiringAlertMeta increment() {
         return new FiringAlertMeta(resourceKey, name, numberOfAlerts + 1, Instant.now(), alertType, description);
     }

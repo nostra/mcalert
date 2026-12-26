@@ -31,7 +31,7 @@ public class ConfigProducer {
                 resource = Files.newInputStream(cfgFile.toPath());
             } else {
                 logger.info("Could not find any mcalert.yaml files, using internal demo config. Please configure with a mcalert.yaml file");
-                resource = this.getClass().getResourceAsStream("/mcalert.yaml");
+                resource = getClass().getResourceAsStream("/mcalert.yaml");
             }
 
             YAMLMapper mapper = YAMLMapper.builder().build();

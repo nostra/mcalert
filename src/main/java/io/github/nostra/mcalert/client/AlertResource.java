@@ -22,12 +22,8 @@ import jakarta.ws.rs.WebApplicationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.beans.PropertyChangeEvent;
-import java.beans.PropertyChangeListener;
-import java.beans.PropertyChangeSupport;
 import java.net.ConnectException;
 import java.net.UnknownHostException;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -36,14 +32,14 @@ import java.util.stream.Collectors;
 public class AlertResource {
     private static final Logger logger = LoggerFactory.getLogger(AlertResource.class);
     private final AlertEndpointConfig alertEndpointConfig;
-    private final PropertyChangeSupport pcs;
+    private final EventBroker broker;
     private Map<String, SingleEndpointPoller> alertEndpointMap;
-    private Map<String, EndpointCallEnum> previousResult = new HashMap<>();
+    private EndpointCallEnum previousStatus = OFFLINE;
     private boolean running;
 
-    public AlertResource(AlertEndpointConfig alertEndpointConfig) {
+    public AlertResource(AlertEndpointConfig alertEndpointConfig, EventBroker broker) {
         this.alertEndpointConfig = alertEndpointConfig;
-        pcs = new PropertyChangeSupport(this);
+        this.broker = broker;
     }
 
     public static boolean isDatasourceEmpty(Optional<String> datasource) {
@@ -53,7 +49,7 @@ public class AlertResource {
     @PostConstruct
     void init() {
         alertEndpointMap = createClientMap();
-        GrafanaDatasourcePoller grafanaDatasourcePoller = new GrafanaDatasourcePoller(alertEndpointConfig);
+        GrafanaDatasourcePoller grafanaDatasourcePoller = new GrafanaDatasourcePoller(alertEndpointConfig, broker);
         // TODO Would need to update the alertEndpointMap if the grafana datasource changes
 
         try {
@@ -70,12 +66,13 @@ public class AlertResource {
         }
     }
 
-    private Map<String, SingleEndpointPoller> createClientMap() {
+    /// Package private in order to let tests supply pollers
+    Map<String, SingleEndpointPoller> createClientMap() {
         return alertEndpointConfig.endpoints()
             .entrySet()
             .stream()
             .filter(entry -> isDatasourceEmpty(entry.getValue().datasource()))
-            .map(entry -> Map.entry(entry.getKey(), new SingleEndpointPoller(entry.getKey(), entry.getValue())))
+            .map(entry -> Map.entry(entry.getKey(), new SingleEndpointPoller(entry.getKey(), entry.getValue(), broker)))
             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
@@ -99,7 +96,7 @@ public class AlertResource {
                     throw new McConfigurationException("Null for entry-value. Entry as such is " + entry);
                 }
                 var prom = entry.getValue().callPrometheus(entry.getKey());
-                if (prom.status().equalsIgnoreCase("success") && prom.noAlerts()) {
+                if ("success".equalsIgnoreCase(prom.status()) && prom.noAlerts()) {
                     if (status == null) {
                         status = SUCCESS;
                     }
@@ -148,25 +145,16 @@ public class AlertResource {
         EndpointCallEnum collatedStatus = alertEndpointMap.entrySet().stream().noneMatch(p -> p.getValue().isActive())
             ? ALL_DEACTIVATED
             : status;
-        fireResult("statusChange", status);
+        publishIfChanged(collatedStatus);
         return collatedStatus;
     }
 
-    public void addPropertyChangeListener(PropertyChangeListener listener) {
-        this.pcs.addPropertyChangeListener(listener);
-    }
-
-    public void removePropertyChangeListener(PropertyChangeListener listener) {
-        this.pcs.removePropertyChangeListener(listener);
-    }
-
-    private void fireResult(String key, EndpointCallEnum status) {
-        EndpointCallEnum previous = previousResult.getOrDefault(key, OFFLINE);
-        if (previous != status) {
-            previousResult.put(key, status);
-            logger.info("To trigger property change for {}/{}", key, status);
-            PropertyChangeEvent event = new PropertyChangeEvent(this, key, previous, status);
-            pcs.firePropertyChange(event);
+    /// Publish status, but only if it has changed
+    private void publishIfChanged(EndpointCallEnum status) {
+        if (previousStatus != status) {
+            previousStatus = status;
+            logger.info("Status changed to {}", status);
+            broker.publishStatus(status);
         }
     }
 

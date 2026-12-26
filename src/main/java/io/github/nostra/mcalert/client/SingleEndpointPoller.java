@@ -14,9 +14,6 @@ import org.eclipse.microprofile.rest.client.RestClientBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.beans.PropertyChangeEvent;
-import java.beans.PropertyChangeListener;
-import java.beans.PropertyChangeSupport;
 import java.net.URI;
 import java.time.Instant;
 import java.time.ZonedDateTime;
@@ -35,40 +32,41 @@ import java.util.stream.Stream;
 public class SingleEndpointPoller {
     private static final Logger log = LoggerFactory.getLogger(SingleEndpointPoller.class);
 
-    private final PropertyChangeSupport pcs = new PropertyChangeSupport(this);
     private final AlertCaller caller;
+    private final AlertPublisher publisher;
     private final List<String> namesToIgnore;
     /**
      * Watchdog alerts are alerts that should fire, if they don't there is an error.
      */
     private final List<String> watchdogAlertNames;
-    private boolean active = true;
-    private Map<String, FiringAlertMeta> firing = new HashMap<>();
-    private FiringAlertMeta[] firingAlerts = new FiringAlertMeta[0];
+    private final Map<String, FiringAlertMeta> firing = new HashMap<>();
     ///  Set the configuration key used for this poller, used as title for tabs and such
     private final String resourceKey;
+    private boolean active = true;
+    private FiringAlertMeta[] firingAlerts = new FiringAlertMeta[0];
     /// Tab is the tab pane the alert belongs to
     private MaclertTab tab;
 
-    public SingleEndpointPoller(String resourceKey, AlertEndpointConfig.AlertEndpoint config, AlertCaller caller) {
-        if ( resourceKey == null ) {
+    SingleEndpointPoller(String resourceKey, AlertEndpointConfig.AlertEndpoint config, AlertCaller caller, AlertPublisher publisher) {
+        if (resourceKey == null) {
             throw new McConfigurationException("Configuration trouble, expected resource key, but it was null");
         }
         this.resourceKey = resourceKey;
         this.caller = caller;
-        this.watchdogAlertNames = config.watchdogAlerts();
-        this.namesToIgnore = config.ignoreAlerts();
+        this.publisher = publisher;
+        watchdogAlertNames = config.watchdogAlerts();
+        namesToIgnore = config.ignoreAlerts();
         clearListIfDisabled(namesToIgnore);
         clearListIfDisabled(watchdogAlertNames);
 
         // Iterate over the union set and add each item to the firing hashmap in order to see which that never fires
         Stream.concat(watchdogAlertNames.stream(), namesToIgnore.stream())
-                .forEach(alertName -> firing
-                        .putIfAbsent(alertName, new FiringAlertMeta(resourceKey,alertName, 0, null, AlertType.INACTIVE, "")));
+            .forEach(alertName -> firing
+                .putIfAbsent(alertName, new FiringAlertMeta(resourceKey, alertName, 0, null, AlertType.INACTIVE, "")));
     }
 
-    public SingleEndpointPoller(String resourceKey, AlertEndpointConfig.AlertEndpoint config) {
-        this(resourceKey, config, createRestClient(config).build(AlertCaller.class));
+    public SingleEndpointPoller(String resourceKey, AlertEndpointConfig.AlertEndpoint config, AlertPublisher publisher) {
+        this(resourceKey, config, createRestClient(config).build(AlertCaller.class), publisher);
     }
 
     private static RestClientBuilder createRestClient(AlertEndpointConfig.AlertEndpoint config) {
@@ -87,10 +85,10 @@ public class SingleEndpointPoller {
      */
     public PrometheusResult callPrometheus(String resourceKeyAsParam) {
         if (!active) {
-            FiringAlertMeta[] newFiringAlerts = new FiringAlertMeta[]{
-                    new FiringAlertMeta(resourceKey, resourceKeyAsParam, 0, Instant.now(), AlertType.DEACTIVATED, "")
+            FiringAlertMeta[] newFiringAlerts = {
+                new FiringAlertMeta(resourceKey, resourceKeyAsParam, 0, Instant.now(), AlertType.DEACTIVATED, "")
             };
-            firePropertyChange("firingAlerts", firingAlerts, newFiringAlerts);
+            publish(newFiringAlerts);
             firingAlerts = newFiringAlerts;
             return new PrometheusResult("success", new PrometheusData(Collections.emptyList()), resourceKeyAsParam);
         }
@@ -103,66 +101,61 @@ public class SingleEndpointPoller {
             ensureWatchdogPresence(result, toRemove);
 
             List<FiringAlertMeta> currentAlerts = result.data().alerts().stream()
-                    .map(alert -> new FiringAlertMeta(
-                            resourceKey,
-                            (alert.alertName()==null ? "ERROR" : alert.alertName()),
-                            1,
-                            Instant.now(),
-                            AlertType.ACTIVE,
-                            alert.descriptionFieldFromAlert()))
-                    .collect(Collectors.toList());
+                .map(alert -> new FiringAlertMeta(
+                    resourceKey,
+                    (alert.alertName() == null ? "ERROR" : alert.alertName()),
+                    1,
+                    Instant.now(),
+                    AlertType.ACTIVE,
+                    alert.descriptionFieldFromAlert()))
+                .collect(Collectors.toList());
 
             if (currentAlerts.isEmpty()) {
-                currentAlerts.add(new FiringAlertMeta(resourceKey,resourceKeyAsParam, 0, Instant.now(), AlertType.INACTIVE, ""));
+                currentAlerts.add(new FiringAlertMeta(resourceKey, resourceKeyAsParam, 0, Instant.now(), AlertType.INACTIVE, ""));
             }
 
             FiringAlertMeta[] newFiringAlerts = currentAlerts.toArray(new FiringAlertMeta[0]);
             log.trace("Calling api endpoint for configuration {}. Got {} alerts", resourceKeyAsParam, currentAlerts.size());
 
-            firePropertyChange("firingAlerts", firingAlerts, newFiringAlerts);
+            publish(newFiringAlerts);
             boolean toUpdate = false;
-            if (anyChangesComparedToFiringAlerts( newFiringAlerts )) {
+            if (anyChangesComparedToFiringAlerts(newFiringAlerts)) {
                 log.debug("New alert(s) triggered: {}",
-                        currentAlerts.stream()
-                                .map(fam -> fam.resourceKey() + "." + fam.name()+"."+fam.alertType().name())
-                                .peek(aname -> {
-                                    if ( aname == null ) {
-                                        log.error("MISSING NAME. Current alerts: {}", currentAlerts);
-                                    }
-                                })
-                                .collect(Collectors.toSet()));
+                    currentAlerts.stream()
+                        .map(fam -> fam.resourceKey() + "." + fam.name() + "." + fam.alertType().name())
+                        .peek(aname -> {
+                            if (aname == null) {
+                                log.error("MISSING NAME. Current alerts: {}", currentAlerts);
+                            }
+                        })
+                        .collect(Collectors.toSet()));
                 toUpdate = true;
             }
             firingAlerts = newFiringAlerts;
-            if ( toUpdate && tab != null ) {
+            if (toUpdate && tab != null) {
                 log.trace("Shall update tab {}", tab.getText());
                 tab.updateContentsOfTab(this);
-                if ( result.status().equalsIgnoreCase("success") && result.noAlerts()) {
-                    tab.updateMarker( true );
-                } else {
-                    tab.updateMarker( false );
-                }
+                tab.updateMarker("success".equalsIgnoreCase(result.status()) && result.noAlerts());
 
             }
             return result;
         } catch (Exception e) {
             FiringAlertMeta[] errorAlerts = {new FiringAlertMeta(resourceKey, resourceKeyAsParam, -2, Instant.now(), AlertType.ACTIVE, "")};
-            firePropertyChange("firingAlerts", firingAlerts, errorAlerts);
+            publish(errorAlerts);
             firingAlerts = errorAlerts;
             throw e;
         }
     }
 
     private boolean anyChangesComparedToFiringAlerts(FiringAlertMeta[] newFiringAlerts) {
-        if ( firingAlerts.length != newFiringAlerts.length ) {
+        if (firingAlerts.length != newFiringAlerts.length) {
             return true;
         }
-        for ( int i=0 ; i < firingAlerts.length ; i++ ) {
-            if ( firingAlerts[i] == null || firingAlerts[i].name() == null ) {
-                log.warn("Object or name is null? Unexpected, this is item {} out of {}", i, firingAlerts.length - 1 );
+        for (int i = 0; i < firingAlerts.length; i++) {
+            if (firingAlerts[i] == null || firingAlerts[i].name() == null) {
+                log.warn("Object or name is null? Unexpected, this is item {} out of {}", i, firingAlerts.length - 1);
                 return true;
-            }
-            else if (! firingAlerts[i].name().equals(newFiringAlerts[i].name())) {
+            } else if (!firingAlerts[i].name().equals(newFiringAlerts[i].name())) {
                 log.debug("{} != {}", firingAlerts[i].name(), newFiringAlerts[i].name());
                 return true;
             }
@@ -172,57 +165,60 @@ public class SingleEndpointPoller {
 
     private void updateFiringMapWith(List<AlertModel> result) {
         result.stream()
-                .filter(am -> "firing".equals(am.state()))
-                .forEach(am -> {
-                    FiringAlertMeta fam = firing.get(am.alertName());
-                    if ( fam == null ) {
-                        fam = new FiringAlertMeta(
-                                resourceKey,
-                                am.alertName(),
-                                1,
-                                Instant.now(),
-                                AlertType.ACTIVE,
-                                am.descriptionFieldFromAlert()
-                        );
-                    } else {
-                        fam = fam.increment();
-                    }
-                    firing.put(Objects.requireNonNull(fam).name(), fam);
-                });
+            .filter(am -> "firing".equals(am.state()))
+            .forEach(am -> {
+                FiringAlertMeta fam = firing.get(am.alertName());
+                if (fam == null) {
+                    fam = new FiringAlertMeta(
+                        resourceKey,
+                        am.alertName(),
+                        1,
+                        Instant.now(),
+                        AlertType.ACTIVE,
+                        am.descriptionFieldFromAlert()
+                    );
+                } else {
+                    fam = fam.increment();
+                }
+                firing.put(Objects.requireNonNull(fam).name(), fam);
+            });
     }
 
-    public void addPropertyChangeListener(PropertyChangeListener listener) {
-        this.pcs.addPropertyChangeListener(listener);
-    }
-
-    public void removePropertyChangeListener(PropertyChangeListener listener) {
-        this.pcs.removePropertyChangeListener(listener);
-    }
-
-    public void firePropertyChange( String name, FiringAlertMeta[]  oldValue, FiringAlertMeta[]  newValue ) {
-        firePropertyChange(name, (Object) oldValue, (Object) newValue );
-    }
-
-
-    public void firePropertyChange( String name, Object oldValue, Object newValue ) {
-        PropertyChangeEvent event = new PropertyChangeEvent(this, name, oldValue, newValue);
-        // log.warn("Firing {} with value {}", name, newValue);
-        pcs.firePropertyChange(event);
+    /// Every poll is published, also when nothing has changed. It is up to the listener to decide relevance.
+    private void publish(FiringAlertMeta[] alerts) {
+        publisher.publishAlerts(resourceKey, List.of(alerts));
     }
 
     public void toggleActive() {
         active = !active;
-        FiringAlertMeta[] deactivatedAlerts = firing.values().stream()
-                .map(alert -> new FiringAlertMeta(
-                        resourceKey,
-                        alert.name(),
-                        alert.numberOfAlerts(),
-                        Instant.now(),
-                        AlertType.DEACTIVATED,
-                        ""))
-                .toArray(FiringAlertMeta[]::new);
-        firePropertyChange("firingAlerts", firingAlerts, deactivatedAlerts);
-        firingAlerts = deactivatedAlerts;
+        if (active) {
+            publish(new FiringAlertMeta[]{endpointEntry(AlertType.NOT_POLLED)});
+            // Being empty, this differs from any poll result, and the next poll will therefore update the tab
+            firingAlerts = new FiringAlertMeta[0];
+        } else {
+            firingAlerts = deactivatedAlerts();
+            publish(firingAlerts);
+        }
+    }
+
+    /// @return All known alerts as deactivated, or an entry for the endpoint itself if there are none
+    private FiringAlertMeta[] deactivatedAlerts() {
+        if (firing.isEmpty()) {
+            return new FiringAlertMeta[]{endpointEntry(AlertType.DEACTIVATED)};
+        }
+        return firing.values().stream()
+            .map(alert -> new FiringAlertMeta(
+                resourceKey,
+                alert.name(),
+                alert.numberOfAlerts(),
+                Instant.now(),
+                AlertType.DEACTIVATED,
+                ""))
+            .toArray(FiringAlertMeta[]::new);
+    }
+
+    private FiringAlertMeta endpointEntry(AlertType type) {
+        return new FiringAlertMeta(resourceKey, resourceKey, 0, Instant.now(), type, "");
     }
 
     private void ensureWatchdogPresence(PrometheusResult result, List<AlertModel> toRemove) {
@@ -248,7 +244,7 @@ public class SingleEndpointPoller {
      */
     private List<AlertModel> extractIrrelevantAlerts(PrometheusResult result) {
         Predicate<AlertModel> irrelevantModels =
-                alertModel -> !"firing".equals(alertModel.state())
+            alertModel -> !"firing".equals(alertModel.state())
                 || namesToIgnore.contains(alertModel.alertName())
                 || watchdogAlertNames.contains(alertModel.alertName());
 
@@ -260,11 +256,11 @@ public class SingleEndpointPoller {
         toRemove.stream().filter(alertModel -> "firing".equals(alertModel.state())).filter(alertModel -> watchdogAlertNames.contains(alertModel.alertName())).forEach(alertModel -> watchDogAlerts.putIfAbsent(alertModel.alertName(), alertModel));
         if (watchDogAlerts.size() != watchdogAlertNames.size()) {
             return watchdogAlertNames.stream()
-                    .filter(name -> !watchDogAlerts.containsKey(name))
-                    .map(name -> new AlertModel(Collections.emptyMap(),
-                            Map.of("alertname", name), "missing",
-                            ZonedDateTime.now().format(DateTimeFormatter.ISO_INSTANT), "1"))
-                    .toList();
+                .filter(name -> !watchDogAlerts.containsKey(name))
+                .map(name -> new AlertModel(Map.of("alertname", name),
+                    Collections.emptyMap(), "missing",
+                    ZonedDateTime.now().format(DateTimeFormatter.ISO_INSTANT), "1"))
+                .toList();
         }
         return Collections.emptyList();
     }
@@ -278,7 +274,7 @@ public class SingleEndpointPoller {
         try {
             return caller.callGrafana();
         } catch (Exception e) {
-            log.error("Catching and ignoring {}. Returning empty list of grafana datasources",e.getMessage(), e) ;
+            log.error("Catching and ignoring {}. Returning empty list of grafana datasources", e.getMessage(), e);
             return List.of();
         }
     }
@@ -288,31 +284,31 @@ public class SingleEndpointPoller {
     public void outputStatus() {
         log.info("Ignoring: {}", namesToIgnore);
         log.info("Also ignoring watchdog alerts: {} ", watchdogAlertNames);
-        firing.values().forEach(fire -> log.info("==> {}",fire));
+        firing.values().forEach(fire -> log.info("==> {}", fire));
     }
 
     ///  Union of alerts to ignore and watchdog alerts
     public List<String> ignoredAlerts() {
         return Stream.concat(namesToIgnore.stream(), watchdogAlertNames.stream())
-                .sorted()
-                .toList();
+            .sorted()
+            .toList();
     }
 
     public List<FiringAlertMeta> firingAlerts() {
         return new ArrayList<>(firing.values());
     }
 
-    ///  @return true if alert with given name is a watchdog alert
+    /// @return true if alert with given name is a watchdog alert
     public boolean isWatchDogAlert(String name) {
         return watchdogAlertNames.contains(name);
     }
 
     public boolean toggleIgnoreOn(String name) {
-        if ( isWatchDogAlert(name)) {
+        if (isWatchDogAlert(name)) {
             // Disallowing to toggle of watchdog alert
             return false;
         }
-        if ( namesToIgnore.contains(name)) {
+        if (namesToIgnore.contains(name)) {
             namesToIgnore.remove(name);
         } else {
             namesToIgnore.add(name);
@@ -321,7 +317,7 @@ public class SingleEndpointPoller {
     }
 
     public void setTab(MaclertTab tab) {
-        if ( this.tab != null ) {
+        if (this.tab != null) {
             log.error("Inconsistency in set tab, it is called more than once.");
         }
         this.tab = tab;

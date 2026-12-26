@@ -1,7 +1,7 @@
 package io.github.nostra.mcalert.model;
 
 public class Item implements Comparable<Item> {
-    private String name;
+    private final String name;
     private boolean selected;
     private long seenSecondsAgo;
 

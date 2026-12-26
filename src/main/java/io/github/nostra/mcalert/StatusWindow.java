@@ -18,10 +18,10 @@ import java.util.concurrent.Semaphore;
 
 public class StatusWindow extends Application {
     private static final Logger logger = LoggerFactory.getLogger(StatusWindow.class);
+    private static final Semaphore blockForStart = new Semaphore(1);
     private static StatusWindow instance;
     private static boolean noTray;
     private Stage primaryStage;
-    private static final Semaphore blockForStart = new Semaphore(1);
 
     public static void doIt(boolean noTray) {
         StatusWindow.noTray = noTray;
@@ -30,6 +30,10 @@ public class StatusWindow extends Application {
 
     public static StatusWindow getInstance() {
         return instance;
+    }
+
+    public static void blockUntilStarted() {
+        blockForStart.acquireUninterruptibly();
     }
 
     @Override
@@ -43,7 +47,7 @@ public class StatusWindow extends Application {
         primaryStage.setTitle("Firing alerts");
         primaryStage.setOnCloseRequest(_ -> {
             blockForStart.release();
-            if ( noTray ) {
+            if (noTray) {
                 Quarkus.asyncExit();
                 Platform.exit();
                 System.exit(1);
@@ -59,7 +63,7 @@ public class StatusWindow extends Application {
             if (primaryStage.isShowing()) {
                 logger.debug("Primary is showing, closing it");
                 primaryStage.hide();
-            } else if ( primaryStage.getScene() == null ){
+            } else if (primaryStage.getScene() == null) {
                 logger.debug("Create and show");
                 createAndShowGUI(alertResource);
             } else {
@@ -89,14 +93,10 @@ public class StatusWindow extends Application {
     }
 
     private Tab createEndpointTab(String endpointName, SingleEndpointPoller poller) {
-        final MaclertTab tab = new MaclertTab(endpointName)
-                .withEndpointPoller( poller );
+        MaclertTab tab = new MaclertTab(endpointName)
+            .withEndpointPoller(poller);
         tab.setClosable(false);
 
         return tab;
-    }
-
-    public static void blockUntilStarted() {
-        blockForStart.acquireUninterruptibly();
     }
 }

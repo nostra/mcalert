@@ -7,11 +7,9 @@ import javafx.beans.property.SimpleBooleanProperty;
 import java.time.Duration;
 import java.time.Instant;
 
-public final class SplashEventBus {
+public enum SplashEventBus {
+    ;
     private static final BooleanProperty closeRequested = new SimpleBooleanProperty(false);
-
-    private SplashEventBus() {}
-
     private static final Duration MIN_SPLASH_TIME = Duration.ofSeconds(2);
     private static final Instant startTime = Instant.now();
 

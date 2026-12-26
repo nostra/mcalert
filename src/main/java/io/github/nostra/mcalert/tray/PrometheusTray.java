@@ -4,6 +4,7 @@ import module java.desktop;
 import io.github.nostra.mcalert.StatusWindow;
 import io.github.nostra.mcalert.client.AlertResource;
 import io.github.nostra.mcalert.client.EndpointCallEnum;
+import io.github.nostra.mcalert.client.SpaceSubscription;
 import io.github.nostra.mcalert.exception.McException;
 import io.github.nostra.mcalert.splash.SplashEventBus;
 import io.quarkus.runtime.Quarkus;
@@ -20,21 +21,20 @@ import java.util.Objects;
 import java.util.concurrent.Semaphore;
 
 @Singleton
-public class PrometheusTray implements PropertyChangeListener {
+public class PrometheusTray {
     private static final Logger logger = LoggerFactory.getLogger(PrometheusTray.class);
-    private TrayIcon trayIcon ;
+    private final Semaphore mutex = new Semaphore(1);
+    private final AlertResource alertResource;
+    private TrayIcon trayIcon;
     private Image okImage;
     private Image circleImage;
     private Image failureImage;
     private Image offlineImage;
     private Image noAccessImage;
     private Image deactivatedImage;
-    private final Semaphore mutex = new Semaphore(1);
-
-    private final AlertResource alertResource;
 
     @Inject
-    public PrometheusTray( AlertResource alertResource) {
+    public PrometheusTray(AlertResource alertResource) {
         this.alertResource = alertResource;
     }
 
@@ -54,7 +54,6 @@ public class PrometheusTray implements PropertyChangeListener {
             throw new McException("Could not initialize", e);
         }
 
-        alertResource.addPropertyChangeListener(this);
         // sets up the tray icon (using awt code run on the swing thread).
         SwingUtilities.invokeLater(this::addIconToTray);
         SwingUtilities.invokeLater(SplashEventBus::requestClose);
@@ -91,13 +90,15 @@ public class PrometheusTray implements PropertyChangeListener {
         } catch (Exception e) {
             logger.error("Trouble setting up....", e);
         }
+        // The current status may arrive at once, therefore the icon needs to exist
+        SpaceSubscription.toStatus(update -> refreshTrayIconWith(update.status()));
     }
 
     private PopupMenu constructTrayMenu() {
         var menuItems = new ArrayList<MenuItem>();
         MenuItem detailWindow = new MenuItem("Show Window");
         detailWindow.addActionListener(_ -> Platform.runLater(() -> {
-            if ( StatusWindow.getInstance() == null) {
+            if (StatusWindow.getInstance() == null) {
                 logger.error("Whut - null statuswindow??");
             } else {
                 StatusWindow.getInstance().show(alertResource);
@@ -105,12 +106,12 @@ public class PrometheusTray implements PropertyChangeListener {
         }));
         menuItems.add(detailWindow);
 
-        alertResource.map().forEach((key, value) -> {
+        alertResource.map().keySet().forEach(key -> {
             AlertMenuItem item = new AlertMenuItem(key);
-            value.addPropertyChangeListener(item);
+            SpaceSubscription.toAlerts(key, item::apply);
             item.addActionListener(e -> {
                 logger.info("Event is: {}", e);
-                alertResource.toggle( key );
+                alertResource.toggle(key);
             });
             menuItems.add(item);
         });
@@ -120,7 +121,7 @@ public class PrometheusTray implements PropertyChangeListener {
             logger.debug("Menuitem triggered, force refresh");
             refreshTrayIconWith(alertResource.fireAndGetCollatedStatus());
         });
-        menuItems.add( refreshItem );
+        menuItems.add(refreshItem);
 
         var exitItem = new MenuItem("Exit");
         exitItem.addActionListener(_ -> {
@@ -136,7 +137,7 @@ public class PrometheusTray implements PropertyChangeListener {
         return popup;
     }
 
-     void refreshTrayIconWith(EndpointCallEnum status) {
+    void refreshTrayIconWith(EndpointCallEnum status) {
         switch (status) {
             case EMPTY -> logger.warn("Configuration error: No endpoints configured");
             case FOUR_O_FOUR, OFFLINE -> updateTrayIconImage(offlineImage);
@@ -154,10 +155,10 @@ public class PrometheusTray implements PropertyChangeListener {
     /// Method to be called within platform thread
     private void updateTrayIconImageImpl(Image image) {
         boolean darkMode = alertResource.isDarkModeActive()
-                .orElseGet(() -> Platform.getPreferences().colorSchemeProperty().get() == javafx.application.ColorScheme.DARK);
+            .orElseGet(() -> Platform.getPreferences().colorSchemeProperty().get() == javafx.application.ColorScheme.DARK);
         Image adjustedImage = darkMode
-                ? invertImage(image)
-                : image;
+            ? invertImage(image)
+            : image;
 
         SwingUtilities.invokeLater(() -> trayIcon.setImage(adjustedImage));
     }
@@ -181,14 +182,5 @@ public class PrometheusTray implements PropertyChangeListener {
             }
         };
         return Toolkit.getDefaultToolkit().createImage(new FilteredImageSource(image.getSource(), filter));
-    }
-
-    @Override
-    public void propertyChange(PropertyChangeEvent evt) {
-        if ( "statusChange".equals(evt.getPropertyName())) {
-            refreshTrayIconWith((EndpointCallEnum) evt.getNewValue());
-        } else {
-            logger.warn("Got unexpected event {}", evt.getPropertyName());
-        }
     }
 }

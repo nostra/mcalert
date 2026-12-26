@@ -75,9 +75,9 @@ public class MaclertTab extends Tab {
             private void applyAgeBasedStyle(CheckBox checkBox, Item item) {
                 if (item.getSeenSecondsAgo() > 40_000L) {
                     checkBox.setStyle("""
-                            -fx-background-color: rgb(255, 204, 203);
-                            -fx-strikethrough: true;
-                            """.stripIndent());
+                        -fx-background-color: rgb(255, 204, 203);
+                        -fx-strikethrough: true;
+                        """.stripIndent());
                 } else if (item.getSeenSecondsAgo() > 10) {
                     // TODO If this is a missing watchdog alert, the color is misleading
                     int maxSeconds = 2000;
@@ -111,15 +111,15 @@ public class MaclertTab extends Tab {
     }
 
     public void updateMarker(boolean success) {
-        int space = getText().indexOf(" ");
-        if ( success && space > 0 ) {
-            Platform.runLater(() -> setText(getText().substring(space+1)));
+        int space = getText().indexOf(' ');
+        if (success && space > 0) {
+            Platform.runLater(() -> setText(getText().substring(space + 1)));
         }
-        if ( !success && space < 0 ) {
+        if (!success && space < 0) {
             // Alternatives would be
             //int emojiCode = 0x1F4A2; // Unicode for anger symbol
             //String emoji = new String(Character.toChars(emojiCode));
-            Platform.runLater(() ->setText("* "+getText()));
+            Platform.runLater(() -> setText("* " + getText()));
         }
     }
 }

@@ -14,12 +14,12 @@ import java.util.concurrent.Semaphore;
 
 @Singleton
 public class NoTray {
+    private static final Logger logger = LoggerFactory.getLogger(NoTray.class);
     private final Semaphore mutex = new Semaphore(1);
     private final AlertResource alertResource;
-    private static final Logger logger = LoggerFactory.getLogger(NoTray.class);
 
     @Inject
-    public NoTray( AlertResource alertResource) {
+    public NoTray(AlertResource alertResource) {
         this.alertResource = alertResource;
     }
 
