@@ -52,10 +52,10 @@ class AlertResourceTest {
         SingleEndpointPoller sep = createMockPoller(List.of("CPUThrottlingHigh"), new ArrayList<>());
         var filtered = sep.callPrometheus("junit");
         assertFalse(
-                filtered.data()
-                        .alerts()
-                        .stream()
-                        .anyMatch(alert -> alert.alertName().equals("CPUThrottlingHigh")));
+            filtered.data()
+                .alerts()
+                .stream()
+                .anyMatch(alert -> "CPUThrottlingHigh".equals(alert.alertName())));
 
         assertEquals(4, filtered.data().alerts().size());
         assertFalse(filtered.noAlerts());
@@ -64,8 +64,8 @@ class AlertResourceTest {
     @Test
     void testAllThatFireAreIgnored() {
         SingleEndpointPoller sep = createMockPoller(
-                List.of("CPUThrottlingHigh", "NodeClockNotSynchronising", "KubeControllerManagerDown", "KubeSchedulerDown"),
-                new ArrayList<>()
+            List.of("CPUThrottlingHigh", "NodeClockNotSynchronising", "KubeControllerManagerDown", "KubeSchedulerDown"),
+            new ArrayList<>()
         );
         var filtered = sep.callPrometheus("junit");
 
@@ -75,23 +75,23 @@ class AlertResourceTest {
     @Test
     void testThatWatchdogGetsFound() {
         SingleEndpointPoller sep = createMockPoller(
-                List.of("NodeClockNotSynchronising", "KubeControllerManagerDown", "KubeSchedulerDown"),
-                List.of("CPUThrottlingHigh"));
+            List.of("NodeClockNotSynchronising", "KubeControllerManagerDown", "KubeSchedulerDown"),
+            List.of("CPUThrottlingHigh"));
         assertTrue(sep.callPrometheus("junit").noAlerts(), "Watchdog makes all become masked");
     }
 
     @Test
     void testThatMissingWatchdogGivesError() {
         SingleEndpointPoller sep = createMockPoller(
-                List.of("CPUThrottlingHigh", "NodeClockNotSynchronising", "KubeControllerManagerDown", "KubeSchedulerDown"),
-                List.of("NonExistingName"));
+            List.of("CPUThrottlingHigh", "NodeClockNotSynchronising", "KubeControllerManagerDown", "KubeSchedulerDown"),
+            List.of("NonExistingName"));
         var filtered = sep.callPrometheus("junit");
 
         assertFalse(filtered.noAlerts());
         assertEquals(1, filtered.data().alerts().size());
     }
 
-    private SingleEndpointPoller createMockPoller(final List<String> ignore, final List<String> watchdog) {
+    private SingleEndpointPoller createMockPoller(List<String> ignore, List<String> watchdog) {
         AlertEndpointConfig.AlertEndpoint cfg = new AlertEndpointConfig.AlertEndpoint() {
             @Override
             public URI uri() {
@@ -129,14 +129,16 @@ class AlertResourceTest {
                 return List.of();
             }
         };
-        return new SingleEndpointPoller("junit", cfg, junitMockCaller);
+        return new SingleEndpointPoller("junit", cfg, junitMockCaller, (_, _) -> {
+        });
     }
 
     private List<GrafanaDatasource> readGrafanaData() {
         try {
             URI uri = getClass().getClassLoader().getResource("grafana-datasource.json").toURI();
             String content = Files.readString(Paths.get(uri), StandardCharsets.UTF_8);
-            return objectMapper.readValue(content, new TypeReference<>() {});
+            return objectMapper.readValue(content, new TypeReference<>() {
+            });
         } catch (Exception e) {
             throw new McException("Trouble reading prometheus test file", e);
         }

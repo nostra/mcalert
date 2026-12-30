@@ -18,45 +18,47 @@ import java.util.stream.Collectors;
 public class GrafanaDatasourcePoller {
     private static final Logger log = LoggerFactory.getLogger(GrafanaDatasourcePoller.class);
     private final AlertEndpointConfig grafanaDatasourceConfig;
+    private final AlertPublisher publisher;
     private Map<String, SingleEndpointPoller> grafanaEndpoints = new HashMap<>();
 
-    public GrafanaDatasourcePoller(AlertEndpointConfig grafanaDatasourceConfig) {
+    public GrafanaDatasourcePoller(AlertEndpointConfig grafanaDatasourceConfig, AlertPublisher publisher) {
         this.grafanaDatasourceConfig = grafanaDatasourceConfig;
+        this.publisher = publisher;
     }
 
 
     private void refreshEndpoints() {
         grafanaEndpoints = grafanaDatasourceConfig
-                .endpoints()
-                .entrySet()
-                .stream()
-                .filter(entry -> !isDatasourceEmpty(entry.getValue().datasource()))
-                .map(entry -> {
-                    var ep = findEpFromDs(entry.getKey(), entry.getValue());
-                    return ep == null
-                            ? null
-                            : Map.entry(entry.getKey(), ep);
-                })
-                .filter(Objects::nonNull)
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+            .endpoints()
+            .entrySet()
+            .stream()
+            .filter(entry -> !isDatasourceEmpty(entry.getValue().datasource()))
+            .map(entry -> {
+                var ep = findEpFromDs(entry.getKey(), entry.getValue());
+                return ep == null
+                    ? null
+                    : Map.entry(entry.getKey(), ep);
+            })
+            .filter(Objects::nonNull)
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     private SingleEndpointPoller findEpFromDs(String key, AlertEndpointConfig.AlertEndpoint alertEndpoint) {
-        List<SingleEndpointPoller> list = new SingleEndpointPoller(key, alertEndpoint)
-                .callGrafanaForDs()
-                .stream()
-                .filter(d -> d.name().equals(alertEndpoint.datasource().orElseThrow(() -> new McConfigurationException("Unexpected use in method"))))
-                .map(ds -> new GrafanaAlertEndpoint(alertEndpoint, ds))
-                .map( gep -> new SingleEndpointPoller(key, gep))
-                .toList();
+        List<SingleEndpointPoller> list = new SingleEndpointPoller(key, alertEndpoint, publisher)
+            .callGrafanaForDs()
+            .stream()
+            .filter(d -> d.name().equals(alertEndpoint.datasource().orElseThrow(() -> new McConfigurationException("Unexpected use in method"))))
+            .map(ds -> new GrafanaAlertEndpoint(alertEndpoint, ds))
+            .map(gep -> new SingleEndpointPoller(key, gep, publisher))
+            .toList();
 
         if (list.size() != 1) {
             log.error("Expected to find exactly one datasource name \"{}\" with uri {}, but found {}.",
-                    alertEndpoint.datasource().orElse("not configured"),  alertEndpoint.uri(), list.size());
+                alertEndpoint.datasource().orElse("not configured"), alertEndpoint.uri(), list.size());
         }
         return list.isEmpty()
-                ? null
-                : list.getFirst();
+            ? null
+            : list.getFirst();
     }
 
 
@@ -66,45 +68,41 @@ public class GrafanaDatasourcePoller {
         return grafanaEndpoints;
     }
 
-    private static class GrafanaAlertEndpoint implements AlertEndpointConfig.AlertEndpoint {
-        private final AlertEndpointConfig.AlertEndpoint ep;
-        private final GrafanaDatasource grafanaDatasource;
-
-        public GrafanaAlertEndpoint(AlertEndpointConfig.AlertEndpoint ep, GrafanaDatasource grafanaDatasource) {
-            if ( ep == null || grafanaDatasource == null ) {
+    private record GrafanaAlertEndpoint(AlertEndpointConfig.AlertEndpoint ep,
+                                        GrafanaDatasource grafanaDatasource) implements AlertEndpointConfig.AlertEndpoint {
+        private GrafanaAlertEndpoint {
+            if (ep == null || grafanaDatasource == null) {
                 throw new McConfigurationException("Endpoint or datasource is null");
             }
-            this.ep = ep;
-            this.grafanaDatasource = grafanaDatasource;
         }
 
-        @Override
-        public URI uri() {
-            URI uri = URI.create(ep.uri().toString() + "/uid/" + grafanaDatasource.uid() + "/resources/api/v1/alerts?state=firing");
-            log.info("Prometheus endpoint by grafana proxy: {}", uri);
-            return uri;
-        }
+            @Override
+            public URI uri() {
+                URI uri = URI.create(ep.uri().toString() + "/uid/" + grafanaDatasource.uid() + "/resources/api/v1/alerts?state=firing");
+                log.info("Prometheus endpoint by grafana proxy: {}", uri);
+                return uri;
+            }
 
-        /// This class is dynamically created, and represents a prometheus endpoint read
-        /// from a grafana datasource. This is the datasource name.
-        @Override
-        public Optional<String> datasource() {
-            return ep.datasource();
-        }
+            /// This class is dynamically created, and represents a prometheus endpoint read
+            /// from a grafana datasource. This is the datasource name.
+            @Override
+            public Optional<String> datasource() {
+                return ep.datasource();
+            }
 
-        @Override
-        public Optional<List<AlertEndpointConfig.Header>> header() {
-            return ep.header();
-        }
+            @Override
+            public Optional<List<AlertEndpointConfig.Header>> header() {
+                return ep.header();
+            }
 
-        @Override
-        public List<String> ignoreAlerts() {
-            return ep.ignoreAlerts();
-        }
+            @Override
+            public List<String> ignoreAlerts() {
+                return ep.ignoreAlerts();
+            }
 
-        @Override
-        public List<String> watchdogAlerts() {
-            return ep.watchdogAlerts();
+            @Override
+            public List<String> watchdogAlerts() {
+                return ep.watchdogAlerts();
+            }
         }
-    }
 }

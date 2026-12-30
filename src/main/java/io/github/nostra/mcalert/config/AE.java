@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 @JsonNaming(PropertyNamingStrategies.KebabCaseStrategy.class)
-public record AE (
+public record AE(
     URI uri,
     Optional<String> datasource,
     Optional<List<AlertEndpointConfig.Header>> header,

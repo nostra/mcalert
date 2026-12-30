@@ -23,8 +23,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 ///  ```
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GrafanaDatasource(
-        String name,
-        String uid
+    String name,
+    String uid
 ) {
 
 }

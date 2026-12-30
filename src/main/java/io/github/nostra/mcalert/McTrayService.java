@@ -45,7 +45,7 @@ public class McTrayService {
     }
 
     public Semaphore startServices(boolean noTray) {
-        if ( noTray) {
+        if (noTray) {
             log.info("System tray support disabled by --no-tray argument or system variable.");
             log.warn("Currently exiting, later do something useful");
             return startWithoutTray();

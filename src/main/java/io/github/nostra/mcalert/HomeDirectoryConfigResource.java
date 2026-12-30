@@ -37,4 +37,4 @@ public class HomeDirectoryConfigResource implements ConfigSourceFactory {
     public OptionalInt getPriority() {
         return OptionalInt.of(290);
     }
-  }
+}

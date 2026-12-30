@@ -20,8 +20,8 @@ public final class SplashStage extends Stage {
         setAlwaysOnTop(true);
 
         Image image = new Image(Objects.requireNonNull(
-                getClass().getResourceAsStream("/images/splash.png"),
-                "Splash image not found at /images/splash.png"
+            getClass().getResourceAsStream("/images/splash.png"),
+            "Splash image not found at /images/splash.png"
         ));
 
         ImageView imageView = new ImageView(image);

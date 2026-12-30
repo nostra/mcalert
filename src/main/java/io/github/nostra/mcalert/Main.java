@@ -30,13 +30,13 @@ public class Main implements QuarkusApplication {
         logger.info("Got args " + List.of(args));
         // For some reason, the "noTray" variable is not correctly populated
         boolean reallyNoTray = noTray
-                || Set.of(args).contains("--no-tray")
-                || System.getProperty("NO_TRAY") != null
-                || !java.awt.SystemTray.isSupported();
+            || Set.of(args).contains("--no-tray")
+            || System.getProperty("NO_TRAY") != null
+            || !java.awt.SystemTray.isSupported();
         StatusWindow.blockUntilStarted();
         new Thread(() -> StatusWindow.doIt(reallyNoTray)).start();
 
-        Semaphore mutex =  mcTrayService.startServices( reallyNoTray );
+        Semaphore mutex = mcTrayService.startServices(reallyNoTray);
 
         logger.info("Execute done, now block for exit");
         mutex.acquireUninterruptibly();
