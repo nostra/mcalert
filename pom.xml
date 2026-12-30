@@ -28,7 +28,7 @@ older 4.0.0 version temporarily. Annoying, but that is how it is as of Jan 2026.
         <maven-enforcer-plugin.version>3.8.0</maven-enforcer-plugin.version>
         <javafx-controls.version>27.0.1.1</javafx-controls.version>
         <javafx.platform>this shall be automatically set by profile</javafx.platform>
-        <semispace-main.version>2.0.2</semispace-main.version>
+        <semispace.version>2.1.0</semispace.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -43,9 +43,18 @@ older 4.0.0 version temporarily. Annoying, but that is how it is as of Jan 2026.
             <dependency>
                 <groupId>org.semispace</groupId>
                 <artifactId>semispace-main</artifactId>
-                <version>${semispace-main.version}</version>
+                <version>${semispace.version}</version>
             </dependency>
-
+            <dependency>
+                <groupId>org.semispace</groupId>
+                <artifactId>semispace-serializer-jackson</artifactId>
+                <version>${semispace.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.semispace</groupId>
+                <artifactId>semispace-storage-memory</artifactId>
+                <version>${semispace.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-base</artifactId>
@@ -73,6 +82,16 @@ older 4.0.0 version temporarily. Annoying, but that is how it is as of Jan 2026.
         <dependency>
             <groupId>org.semispace</groupId>
             <artifactId>semispace-main</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-serializer-jackson</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.semispace</groupId>
+            <artifactId>semispace-storage-memory</artifactId>
         </dependency>
 
         <dependency>
