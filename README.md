@@ -84,6 +84,10 @@ command-line: # (3)
 
 Use the JSON schema to get documentation of the other fields.
 
+## Event processing through semispace
+
+![SemiSpace in mcalert](docs/semispace.svg)
+
 ### Legacy doc
 Create a file in your home directory named `$HOME/.mcalert.properties` and
 configure endpoints. Examples can be found in the 

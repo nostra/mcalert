@@ -29,6 +29,7 @@ older 4.0.0 version temporarily. Annoying, but that is how it is as of Jan 2026.
         <javafx-controls.version>27.0.1.1</javafx-controls.version>
         <javafx.platform>this shall be automatically set by profile</javafx.platform>
         <semispace.version>2.1.0</semispace.version>
+        <versions-maven-plugin.version>2.26.0</versions-maven-plugin.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -229,7 +230,7 @@ older 4.0.0 version temporarily. Annoying, but that is how it is as of Jan 2026.
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>versions-maven-plugin</artifactId>
-                <version>2.26.0</version>
+                <version>${versions-maven-plugin.version}</version>
                 <configuration>
                     <ignoredVersions>(?i).*-(alpha|beta|m|rc|ea\+)([-.]?\d+)?</ignoredVersions>
                 </configuration>
